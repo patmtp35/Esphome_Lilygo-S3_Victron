@@ -1,31 +1,38 @@
 #########################################################
 #  Display Victron S3 Simple Page
-#  LILYGO T-Embed 170X320
-#  Button 1 show graph
+#  LILYGO T-Display S3 170X320 (ST7789, bus parallele 8 bits)
+#  Button 2 show graph
 #  backlight switch via homeassistant or Web
 ##############################################
-# V2.5
+# V3.1
 ###################################
 #changelog:
-#  V 2.5 page 2 graphs  
+#  V 3.1 rotation 90 (l'affichage etait a l'envers)
+#        Temperature batterie : moyenne des 4 sondes cellules Docan
+#        (l'ancien capteur bms1_24v150ah_temperature n'existe plus, affichait nan)
+#  V 3.0 Pilote ecran natif ESPHome (mipi_spi, modele T-DISPLAY-S3) a la place
+#        du composant externe landonr/tdisplays3 (ne compile plus). Framework esp-idf.
+#        PSRAM octal (exigee par le preset T-DISPLAY-S3)
+#        Horloge via it.strftime, retrait de l'image de fond (inutilisee),
+#        retrait du switch GPIO4 + script backlight_timeout (sans effet sur le retroeclairage)
+#  V 2.6 modif somme des 2 mppt 100/20 + 100/30
+#  V 2.5 page 2 graphs
 #  V 2.0 Simple page values viewer
 #  V1.0 Test
 ###################################
 substitutions:
   #############################
   # comomon substitution #####
-  ############################  
+  ############################
   name: "victrondisplay"
   esphome_name: "TTgoS3-Victron Display"
   # nonm affiché dans l'interface #
-  friendly_name: "Lilygo-S3 Display Victron"
+  friendly_name: "Lilygo-S3 Display Victrons x2 mppts"
   #######################################
-  external_components_source: github://landonr/lilygo-tdisplays3-esphome
-  ext_components: "tdisplays3"
   sensor_prefix: ""
-  device_description: "Display Victron Mppt Virtuals Meters Lilygo S3"
+  device_description: "Display Victrons 2 Mppt Total Virtuals Meters Lilygo S3"
   projectname: "Pat.TTgo-S3 Display Victron Mppt"
-  appversion: 2.5.0
+  appversion: 3.1.0
   log_level: "INFO"
   baud_ratelog: "0"
   api_encryption_key: !secret ttgos3key
@@ -36,12 +43,11 @@ substitutions:
   dns_ip: !secret ip_dns
   time_platform: "homeassistant"
   time_timezone: "Europe/Paris"
-  time_id: "ha_time" 
-  
-   
+  time_id: "ha_time"
+
 ###############################
 ### definition de la carte ESP
-###############################  
+###############################
 
 esphome:
   name: ${name}
@@ -50,45 +56,45 @@ esphome:
   project:
     name: ${projectname}
     version: ${appversion}
-  # On boot set the backlight to 50%
+  # On boot set the backlight to 57%
   on_boot:
     then:
      - light.turn_on:
           id: backlight1
           brightness: 57%
 
-external_components:
-  - source: ${external_components_source}
-    components: ${ext_components}
-
 esp32:
   board: esp32-s3-devkitc-1
   variant: esp32s3
   framework:
-    type: arduino
+    type: esp-idf
+
+# Le T-Display S3 a 8 Mo de PSRAM octal
+psram:
+  mode: octal
+  speed: 80MHz
+
 ###################################
-### inclusion de la partie commune 
+### inclusion de la partie commune
 ###################################
 
-<<: !include .common.yaml
-<<: !include .basedisplay.yaml
-  
+<<: [!include .commonv2.yaml, !include .basedisplay.yaml]
+
 # Enable logging
-logger: 
-  level: DEBUG
-  # Quieten the warnings about delays
+logger:
+  level: ${log_level}
   logs:
-    tdisplays3.display: ERROR
     component: ERROR
     graph: ERROR
 
 ##############################################################
-# Interface web gestion luminosiée   + chgmt de pages 
+# Interface web gestion luminosite + chgmt de pages
 # Buttons
+
+# Status Binary Sensor: https://esphome.io/components/binary_sensor/status.html
 binary_sensor:
   - platform: status
-    name: "status:"
-    id: system_status
+    name: "${sensor_prefix} - Status Esp"
 
   - platform: gpio
     pin:
@@ -104,26 +110,12 @@ binary_sensor:
       then:
         - display.page.show: page2
         - delay: 20s
-        - display.page.show: page1 
-       
-# Backlight
-script:
-  - id: backlight_timeout
-    mode: restart
-    then:
-      - delay: 10min
-      - switch.turn_off: backlight
+        - display.page.show: page1
 
 switch:
-  - platform: gpio
-    pin: GPIO4
-    id: backlight
-    internal: true
-    restore_mode: ALWAYS_ON
-    on_turn_on:
-      - script.execute: backlight_timeout
+  - platform: restart
+    name: "${sensor_prefix} - Restart Esp"
 
-# switch interface web      
 # Set pin for backlight
 output:
   - platform: ledc
@@ -146,38 +138,58 @@ text_sensor:
       id: host_ip
       entity_category: diagnostic
       icon: mdi:router-wireless
-      
+
   - platform: homeassistant
     id: chargemode
     name: "Charge :"
-    entity_id: sensor.smartsolar1_esp_charging_mode
-    internal: true  
-    icon: "mdi:solar-power"
-#########################################################     
-sensor:
-  - platform: homeassistant  
-    id: bat_temp
-    entity_id: sensor.bms24v_temperature
+    entity_id: sensor.victron_unified_smartsolar1_esp_charging_mode
     internal: true
-  
+    icon: "mdi:solar-power"
+#########################################################
+sensor:
+  # temperature batterie Docan : 4 sondes cellules (BLE), moyenne calculee a l'affichage
   - platform: homeassistant
-    id: batvoltage
-    entity_id: sensor.smartsolar1_esp_battery_voltage
+    id: bat_temp1
+    entity_id: sensor.docan_temperature_cellules_1
+    internal: true
+  - platform: homeassistant
+    id: bat_temp2
+    entity_id: sensor.docan_temperature_cellules_2
+    internal: true
+  - platform: homeassistant
+    id: bat_temp3
+    entity_id: sensor.docan_temperature_cellules_3
+    internal: true
+  - platform: homeassistant
+    id: bat_temp4
+    entity_id: sensor.docan_temperature_cellules_4
     internal: true
 
   - platform: homeassistant
+    id: batvoltage
+    entity_id: sensor.victron_unified_smartsolar1_esp_battery_voltage
+    internal: true
+
+ # en // donc les watts s additionne
+  - platform: homeassistant
     id: panelwatts
-    entity_id: sensor.smartsolar1_esp_panel_power
-    internal: true 
+    entity_id: sensor.total_watts_victrons
+    internal: true
 
   - platform: homeassistant
     id: panelvolts
-    entity_id: sensor.smartsolar1_esp_panel_voltage
-    internal: true 
-  
+    entity_id: sensor.victron_unified_smartsolar1_esp_panel_voltage
+    internal: true
+
+  - platform: homeassistant
+    id: panel2volts
+    entity_id: sensor.victron_unified_smartsolar2_esp_panel_voltage
+    internal: true
+
+ # en // donc les ampéres s additionne
   - platform: homeassistant
     id: panelamps
-    entity_id: sensor.smartsolar1_esp_panel_current
+    entity_id: sensor.total_amp_victrons
     internal: true
 ######################################################
 ## Graph page 2
@@ -193,12 +205,12 @@ graph:
     #y_grid: 1.0
     #x_grid: 5min
     traces:
-      - sensor: panelwatts 
-        color: my_yellow    
+      - sensor: panelwatts
+        color: my_yellow
         continuous: true
         line_thickness: 4
 
-  - id: volt_bats 
+  - id: volt_bats
     duration: 8h
     min_value: 0
     max_value: 55
@@ -213,27 +225,37 @@ graph:
         continuous: true
         line_thickness: 4
       - sensor: panelvolts
-        color: my_red       
+        color: my_red
         continuous: true
         line_thickness: 4
-        
-# Background image
-image:
-  - file: "img/sky.jpg"
-    id: background_image
-    type: RGB24
 
-# This is the 'internal' SPI bus for the T-Display's display
+######################################################
+## Ecran : bus parallele 8 bits (octal) du T-Display S3
+## (WR = GPIO8, D0..D7 = 39 40 41 42 45 46 47 48)
+## DC / CS / RESET / dimensions : preset du modele T-DISPLAY-S3
+######################################################
 spi:
-  clk_pin: GPIO18
-  mosi_pin: GPIO19
+  type: octal
+  clk_pin: GPIO8
+  data_pins:
+    - GPIO39
+    - GPIO40
+    - GPIO41
+    - GPIO42
+    - number: GPIO45
+      ignore_strapping_warning: true
+    - number: GPIO46
+      ignore_strapping_warning: true
+    - GPIO47
+    - GPIO48
 
 # 320 x 170 pixel display
 display:
-  - platform: tdisplays3
+  - platform: mipi_spi
     id: ttgo_tdisplay
+    model: T-DISPLAY-S3
     update_interval: 0.25s
-    rotation: 90 # 270
+    rotation: 90   # 270 = affichage a l'envers
     pages:
       ##############################################################################
       #                           PAGE 1
@@ -243,10 +265,8 @@ display:
         lambda: |-
           //Base colours
           auto White = Color(255, 255, 255);
-          // Write background image
-          //it.image(0, 0, id(background_image));
           // Write clock
-          it.printf(160, 60, id(big_boldfont), White, TextAlign::CENTER, id(ha_time).now().strftime("%H:%M:%S").c_str());
+          it.strftime(160, 60, id(big_boldfont), White, TextAlign::CENTER, "%H:%M:%S", id(ha_time).now());
           // cadre
           it.rectangle(0, 0, it.get_width(), it.get_height(), id(my_white));
           it.rectangle(0, 32, it.get_width(), it.get_height(), id(my_white)); // header bar
@@ -254,9 +274,19 @@ display:
           it.line(0, 89, 320, 90, White);
           it.line(0, 128, 320, 128, White);
           // upbar titre
-          it.printf(160, 18, id(up_barfont), my_yellow, TextAlign::CENTER, "MPPT 1");
-          // temps bat
-          it.printf(50, 18, id(small_boldfont), my_green, TextAlign::CENTER, "%.1f °c", id(bat_temp).state);
+          it.printf(160, 18, id(up_barfont), my_yellow, TextAlign::CENTER, "MPPT x2");
+          // temps bat : moyenne des sondes cellules disponibles
+          {
+            float s = 0;
+            int n = 0;
+            for (float t : {id(bat_temp1).state, id(bat_temp2).state, id(bat_temp3).state, id(bat_temp4).state}) {
+              if (!std::isnan(t)) { s += t; n++; }
+            }
+            if (n > 0)
+              it.printf(50, 18, id(small_boldfont), my_green, TextAlign::CENTER, "%.1f °c", s / n);
+            else
+              it.printf(50, 18, id(small_boldfont), my_green, TextAlign::CENTER, "-- °c");
+          }
           //Write bat voltage
           it.printf(280, 18, id(small_boldfont), my_green, TextAlign::CENTER, "%.1f v", id(batvoltage).state);
           //Write Solar Panel Watts
@@ -266,18 +296,19 @@ display:
           //Write Solar Panel Amps
           it.printf(263, 145, id(med_boldfont), White, TextAlign::CENTER, "%.2fa", id(panelamps).state);
           //Write Solar charging mode
-          it.printf(160, 105, id(med_boldfont), my_green, TextAlign::CENTER, "Charge: %s", id(chargemode).state.substr(0,5).c_str());
+          std::string mode = id(chargemode).state;
+          if (mode.size() > 5) mode = mode.substr(0,5);
+          it.printf(160, 105, id(med_boldfont), my_green, TextAlign::CENTER,
+          "Charge: %s", mode.c_str());
       #####################################################################################
       #                             PAGE 2
-      #                  Affichage Graph watts SmartSolar + batts sur 8h 
-      ######################################################################################    
+      #                  Affichage Graph watts SmartSolar + batts sur 8h
+      ######################################################################################
       - id: page2
         lambda: |-
-          // Write background image
-          //it.image(0, 0, id(background_image));
           // Write graph
-          it.print(5, 10, id(verysm_boldfont), my_white, "450");
-          it.print(40, 10, id(verysm_boldfont), my_yellow, " Mppt1 W");
+          it.print(5, 10, id(verysm_boldfont), my_white, "1340");
+          it.print(40, 10, id(verysm_boldfont), my_yellow, " Mpptx2 W");
           it.print(5, 65, id(verysm_boldfont), my_white, "0");
           it.graph(0, 0, id(watts_mppts));
           it.print(5, 90, id(verysm_boldfont), my_white, "55 ");

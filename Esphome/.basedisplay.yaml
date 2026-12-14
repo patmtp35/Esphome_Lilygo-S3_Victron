@@ -2,6 +2,7 @@
 ## definition des couleurs et des fontes pour les display
 ###############################################################################
 # changelogs:
+# V1.1 glyphs accents + ° sur les fontes boldfont (affichage "°c")
 # V1.0 colors + fonts
 ####################
 ##lilygo S3
@@ -41,15 +42,23 @@ font:
   - file: "fonts/boldfont.ttf"
     id: verysm_boldfont
     size: 15
+    glyphs:
+      - "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÂÄÇÉÈÊËÎÏÔÖÙÛÜàâäçéèêëîïôöùûü %°:.,-+"
   - file: "fonts/boldfont.ttf"
     id: small_boldfont
     size: 25
+    glyphs:
+      - "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÂÄÇÉÈÊËÎÏÔÖÙÛÜàâäçéèêëîïôöùûü %°:.,-+"
   - file: "fonts/boldfont.ttf"
     id: med_boldfont
     size: 40
+    glyphs:
+      - "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÂÄÇÉÈÊËÎÏÔÖÙÛÜàâäçéèêëîïôöùûü %°:.,-+"
   - file: "fonts/boldfont.ttf"
     id: big_boldfont
     size: 60
+    glyphs:
+      - "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÂÄÇÉÈÊËÎÏÔÖÙÛÜàâäçéèêëîïôöùûü %°:.,-+"
     
   - file: "gfonts://Roboto"
     id: ipfont
